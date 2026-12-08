@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpamGuard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#16202a;--mute:#66727f;--line:#e3e8ed;--sel:#e6f4f1;--acc:#0b7a6b;--bad:#b42318;--tray:#16202a;--trayink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#10151a;--card:#182027;--ink:#e8edf1;--mute:#93a0ac;--line:#27323b;--sel:#14332f;--acc:#3fc1ab;--bad:#ff7b6e;--tray:#e8edf1;--trayink:#10151a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 16px 120px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:18px}
+h1{margin:0;font-size:26px;font-weight:600;letter-spacing:-.01em}
+.count{color:var(--mute);margin:2px 0 0}
+.search{flex:1 1 300px;max-width:440px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chip:hover{border-color:var(--acc)}
+.banner{background:var(--sel);border-radius:10px;padding:10px 14px;margin-bottom:12px;display:none}
+.banner button{background:none;border:0;color:var(--acc);font:inherit;font-weight:600;cursor:pointer;padding:0 4px}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.head,.row{display:grid;grid-template-columns:36px 40px minmax(120px,240px) 1fr 92px;gap:10px;align-items:center;padding:10px 14px}
+.head{color:var(--mute);font-size:13px;border-bottom:1px solid var(--line)}
+.row{border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border-bottom:0}.row:hover{background:var(--bg)}.row.on{background:var(--sel)}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:14px}
+.from{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
+.date{color:var(--mute);font-size:13px;text-align:right}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+.skel{height:56px;margin:8px 14px;border-radius:8px;background:linear-gradient(90deg,var(--line),var(--bg),var(--line));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.empty{padding:40px 16px;text-align:center;color:var(--mute)}
+.pager{display:flex;justify-content:space-between;margin-top:12px}
+.pager button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer}
+.pager button:disabled{opacity:.4;cursor:default}
+.tray{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);transition:transform .2s;background:var(--tray);color:var(--trayink);border-radius:14px;padding:10px 12px 10px 18px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 30px #0004;max-width:calc(100% - 24px)}
+.tray.show{transform:translate(-50%,0)}
+.tray button{border:0;border-radius:9px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.tray .ghost{background:#8883;color:inherit}.tray .del{background:var(--bad);color:#fff}
+.prog{position:fixed;top:0;left:0;height:4px;background:var(--acc);width:0;transition:width .4s}
+.toast{position:fixed;top:16px;right:16px;background:var(--tray);color:var(--trayink);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:22px;max-width:380px}
+dialog::backdrop{background:#0008}
+dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:0;margin:18px 0 0}
+dialog button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:9px;padding:8px 16px;font:inherit;cursor:pointer}
+dialog button.go{background:var(--bad);border-color:var(--bad);color:#fff}
+@media(max-width:640px){.head,.row{grid-template-columns:30px 36px 1fr}.sub,.date,.head span:nth-child(n+4){display:none}.row .from{grid-column:3}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="prog" id="prog"></div><div class="toast" id="toast" role="status"></div>
+<main>
+  <header>
+    <div><h1>Spam review</h1><p class="count" id="count">Loading&hellip;</p></div>
+    <input class="search" id="q" type="search" placeholder="Search this label, e.g. from:example.com" aria-label="Search">
+  </header>
+  <div class="chips" id="chips"></div>
+  <div class="banner" id="banner"></div>
+  <div class="list">
+    <div class="head"><input type="checkbox" id="all" aria-label="Select all on this page"><span></span><span>Sender</span><span>Subject</span><span style="text-align:right">Date</span></div>
+    <div id="rows"></div>
+  </div>
+  <div class="pager"><button id="prev">Newer</button><button id="next">Older</button></div>
+</main>
+<div class="tray" id="tray">
+  <strong id="traytxt"></strong>
+  <button class="ghost" id="restore">Not spam</button>
+  <button class="del" id="trash">Move to Trash</button>
+</div>
+<dialog id="dlg"><form method="dialog"><strong id="dtitle"></strong><p id="dbody" style="color:var(--mute)"></p>
+  <menu><button value="no">Cancel</button><button value="yes" class="go">Move to Trash</button></menu></form></dialog>
+<script>
+const CSRF="{{ csrf }}",$=s=>document.querySelector(s);
+const S={q:"",token:"",stack:[],emails:[],next:"",total:0,sel:new Set(),every:false};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const n=x=>x.toLocaleString();
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{"X-CSRF":CSRF,"Content-Type":"application/json"}});
+  if(!r.ok){let d={};try{d=await r.json()}catch(e){}throw new Error(d.detail||r.statusText)}return r.json()}
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),3500)}
+function who(f){const m=f.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>/);const name=(m?m[1]:"")||f,addr=(m?m[2]:f).toLowerCase();return{name:name.trim()||addr,addr}}
+function hue(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h}
+async function load(){
+  $("#rows").innerHTML='<div class="skel"></div>'.repeat(6);
+  try{const d=await api(`/api/list?q=${encodeURIComponent(S.q)}&page_token=${encodeURIComponent(S.token)}`);
+    if(d.missing){$("#rows").innerHTML='<div class="empty">No "{{ label }}" label yet. Run the filter first.</div>';$("#count").textContent="";return}
+    S.emails=d.emails;S.next=d.next;S.total=d.total;S.sel.clear();S.every=false;render()}
+  catch(e){$("#rows").innerHTML=`<div class="empty">Could not load emails: ${esc(e.message)}</div>`}}
+function render(){
+  const approx=S.q?"about ":"";
+  $("#count").textContent=`${approx}${n(S.total)} email${S.total==1?"":"s"} in {{ label }}${S.q?" matching your search":""}`;
+  $("#rows").innerHTML=S.emails.length?S.emails.map(e=>{const w=who(e.from);
+    return `<div class="row${S.sel.has(e.id)?" on":""}" data-id="${e.id}"><input type="checkbox" ${S.sel.has(e.id)?"checked":""} aria-label="Select email from ${esc(w.name)}">
+    <div class="av" style="background:hsl(${hue(w.addr)} 45% 42%)">${esc((w.name.match(/[A-Za-z0-9]/)||["?"])[0].toUpperCase())}</div>
+    <div class="from" title="${esc(w.addr)}">${esc(w.name)}</div><div class="sub">${esc(e.subject)}</div><div class="date">${esc(e.date)}</div></div>`}).join("")
+    :'<div class="empty">Nothing here. Your spam label is clear.</div>';
+  const c={};S.emails.forEach(e=>{const d=who(e.from).addr.split("@")[1];if(d)c[d]=(c[d]||0)+1});
+  $("#chips").innerHTML=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([d,k])=>`<button class="chip" data-d="${esc(d)}">${esc(d)} &middot; ${k}</button>`).join("");
+  $("#prev").disabled=!S.stack.length;$("#next").disabled=!S.next;tray()}
+function tray(){
+  const k=S.sel.size,page=S.emails.length,b=$("#banner");
+  $("#all").checked=page>0&&k===page;
+  if(S.every){b.style.display="block";b.innerHTML=`All about ${n(S.total)} matching emails are selected. <button id="clr">Clear selection</button>`}
+  else if(k===page&&page>0&&S.total>page){b.style.display="block";b.innerHTML=`All ${page} emails on this page are selected. <button id="sall">Select all about ${n(S.total)} matching emails</button>`}
+  else b.style.display="none";
+  const t=$("#tray");t.classList.toggle("show",k>0||S.every);
+  $("#traytxt").textContent=S.every?`About ${n(S.total)} selected`:`${k} selected`;
+  $("#restore").style.display=S.every?"none":"";
+  document.querySelectorAll(".row").forEach(r=>{const on=S.sel.has(r.dataset.id);r.classList.toggle("on",on);r.querySelector("input").checked=on})}
+function ask(title,body){const d=$("#dlg");$("#dtitle").textContent=title;$("#dbody").textContent=body;
+  return new Promise(res=>{d.onclose=()=>res(d.returnValue==="yes");d.showModal()})}
+$("#rows").addEventListener("click",e=>{const r=e.target.closest(".row");if(!r)return;
+  const id=r.dataset.id;S.every=false;S.sel.has(id)?S.sel.delete(id):S.sel.add(id);tray()});
+$("#all").addEventListener("change",e=>{S.every=false;S.sel=new Set(e.target.checked?S.emails.map(x=>x.id):[]);tray()});
+$("#banner").addEventListener("click",e=>{if(e.target.id==="sall"){S.every=true;tray()}if(e.target.id==="clr"){S.every=false;S.sel.clear();tray()}});
+$("#chips").addEventListener("click",e=>{const d=e.target.dataset.d;if(d){$("#q").value=S.q=`from:${d}`;S.token="";S.stack=[];load()}});
+let timer;$("#q").addEventListener("input",e=>{clearTimeout(timer);timer=setTimeout(()=>{S.q=e.target.value.trim();S.token="";S.stack=[];load()},500)});
+$("#next").onclick=()=>{S.stack.push(S.token);S.token=S.next;load()};
+$("#prev").onclick=()=>{S.token=S.stack.pop()||"";load()};
+$("#restore").onclick=async()=>{const ids=[...S.sel];if(!ids.length)return;
+  try{const d=await api("/api/restore",{method:"POST",body:JSON.stringify({ids})});
+    toast(`Restored ${ids.length}.${d.allowlisted?" Senders added to allowlist.txt. Commit and push it.":""}`);load()}catch(e){toast(e.message)}};
+$("#trash").onclick=async()=>{const cnt=S.every?S.total:S.sel.size;
+  if(!await ask(`Move ${S.every?"about ":""}${n(cnt)} email${cnt==1?"":"s"} to Trash?`,"They stay in Trash for 30 days, so you can still recover them there."))return;
+  try{if(S.every){await api("/api/trash-all",{method:"POST",body:JSON.stringify({q:S.q})});poll()}
+    else{await api("/api/trash",{method:"POST",body:JSON.stringify({ids:[...S.sel]})});toast(`Moved ${cnt} to Trash.`);load()}}
+  catch(e){toast(e.message)}};
+async function poll(){
+  const s=await api("/api/status"),p=s.total?s.done/s.total*100:3;$("#prog").style.width=p+"%";
+  $("#traytxt").textContent=`Trashing ${n(s.done)} of ${n(s.total)}`;
+  if(s.running)return setTimeout(poll,2000);
+  $("#prog").style.width="0";toast(s.error?`Stopped: ${s.error}`:`Done. ${n(s.done)} moved to Trash.`);load()}
+load();
+</script>
+</body>
+</html>
